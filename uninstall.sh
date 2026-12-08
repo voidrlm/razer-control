@@ -4,6 +4,8 @@
 set -euo pipefail
 rm -f ~/.local/bin/razer-control ~/.local/bin/razer-control-cli
 rm -f ~/.local/share/applications/io.github.voidrlm.RazerControl.desktop ~/.local/share/applications/io.github.arjun.RazerControl.desktop
+rm -f ~/.local/share/icons/hicolor/scalable/apps/io.github.voidrlm.RazerControl.svg
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null || true
 update-desktop-database ~/.local/share/applications 2>/dev/null || true
 gnome-extensions disable razer-battery@arjun 2>/dev/null || true
 ext=~/.local/share/gnome-shell/extensions/razer-battery@arjun

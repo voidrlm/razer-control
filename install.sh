@@ -28,11 +28,13 @@ then
 fi
 
 # ---- user install -----------------------------------------------------------
-mkdir -p ~/.local/bin ~/.local/share/applications
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
 ln -sf "$here/razer-control" ~/.local/bin/razer-control
 ln -sf "$here/razer-control-cli" ~/.local/bin/razer-control-cli
 rm -f ~/.local/share/applications/io.github.arjun.RazerControl.desktop  # older app id
 sed "s|^Exec=.*|Exec=$HOME/.local/bin/razer-control|" "$here/$APP_ID.desktop" > ~/.local/share/applications/$APP_ID.desktop
+install -m644 "$here/$APP_ID.svg" ~/.local/share/icons/hicolor/scalable/apps/$APP_ID.svg
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null || true
 update-desktop-database ~/.local/share/applications 2>/dev/null || true
 echo "Installed launcher (~/.local/bin/razer-control) and app-grid entry."
 

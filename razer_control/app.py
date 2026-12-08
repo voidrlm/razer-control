@@ -1331,7 +1331,7 @@ class RazerControlApp(Adw.Application):
     def _about(self, *_):
         d = Adw.AboutDialog(
             application_name="Razer Control",
-            application_icon="input-mouse-symbolic",
+            application_icon=APP_ID,
             developer_name="Arjun Vasu",
             website="https://github.com/voidrlm/razer-control",
             issue_url="https://github.com/voidrlm/razer-control/issues",
