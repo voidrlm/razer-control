@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, Gtk, Pango
 
 from .buttons import (
     EVDEV_MODIFIERS,
@@ -20,6 +20,7 @@ from .buttons import (
     slot_name,
 )
 from .protocol import RazerDevice, RazerError
+from .ui import chip, clear, column_box, scrolled, section, status
 
 
 KINDS = [
@@ -222,21 +223,16 @@ class ButtonsPage:
     def __init__(self, win, dev: RazerDevice):
         self.win, self.dev = win, dev
         self.actions: dict[int, Action] = {}
-        self.rows: dict[int, Adw.ActionRow] = {}
-        self.groups: list[Adw.PreferencesGroup] = []
+        self.rows: dict[int, Gtk.ListBoxRow] = {}
         self.widget = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        spinner = Adw.StatusPage(title="Reading buttons…", paintable=Adw.SpinnerPaintable())
-        self.widget.add_named(spinner, "loading")
+        self.widget.add_named(status("Reading buttons…", spinner=True), "loading")
         self.widget.add_named(
-            Adw.StatusPage(
-                icon_name="input-mouse-symbolic",
-                title="Remapping Not Available",
-                description="This device doesn't support onboard button remapping, or its firmware doesn't report its buttons.",
-            ),
+            status("Remapping Not Available",
+                   "This device doesn't support onboard button remapping, or its firmware doesn't report its buttons."),
             "unavailable",
         )
-        self.page = Adw.PreferencesPage()
-        self.widget.add_named(self.page, "buttons")
+        self.body = column_box()
+        self.widget.add_named(scrolled(self.body), "buttons")
 
     def _parent(self):
         return getattr(self.win, "win", self.win)  # DeviceView -> its window
@@ -265,9 +261,8 @@ class ButtonsPage:
         self.win.run(work, self._loaded)
 
     def _build_rows(self, slots):
-        for g in self.groups:
-            self.page.remove(g)
-        self.groups, self.rows = [], {}
+        clear(self.body)
+        self.rows = {}
         order = {s: i for i, s in enumerate(SLOT_ORDER)}
         slots = sorted(slots, key=lambda s: order.get(s, 1000 + s))
         sections = [
@@ -275,34 +270,38 @@ class ButtonsPage:
             ("Side Buttons", [s for s in slots if s in SIDE_SLOTS]),
             ("Other Buttons", [s for s in slots if s not in MAIN_SLOTS and s not in SIDE_SLOTS]),
         ]
+        first = True
         for title, members in sections:
             if not members:
                 continue
-            g = Adw.PreferencesGroup(title=title)
-            if title == "Side Buttons":
-                g.set_description("Mappings are stored on the mouse and work on any computer.")
+            note = "Mappings are stored on the mouse and work on any computer." if title == "Side Buttons" else ""
+            self.body.append(section(title, note, first=first))
+            first = False
+            box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["rz-list"])
+            box.connect("row-activated", lambda _b, row: self._edit(row, row.slot))
             for slot in members:
-                row = Adw.ActionRow(title=self.name(slot), subtitle="…")
+                line = Gtk.Box(spacing=12, css_classes=["rz-row"])
+                texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER,
+                                hexpand=True)
+                texts.append(Gtk.Label(label=self.name(slot), xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                                       css_classes=["rz-row-text"]))
+                does = Gtk.Label(label="…", xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["rz-row-sub"])
+                texts.append(does)
+                line.append(texts)
+                row = Gtk.ListBoxRow(child=line)
+                row.slot, row.does = slot, does
                 if slot in LOCKED_SLOTS:
-                    row.set_subtitle("Left click (can't be remapped)")
-                    lock = Gtk.Image(icon_name="changes-prevent-symbolic")
-                    lock.add_css_class("dim-label")
-                    row.add_suffix(lock)
+                    does.set_label("Left click (can't be remapped)")
+                    line.append(Gtk.Image(icon_name="changes-prevent-symbolic", css_classes=["rz-chevron"]))
+                    row.set_activatable(False)
                 else:
-                    row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
-                    row.set_activatable(True)
-                    row.connect("activated", self._edit, slot)
-                g.add(row)
+                    line.append(Gtk.Image(icon_name="go-next-symbolic", css_classes=["rz-chevron"]))
+                box.append(row)
                 self.rows[slot] = row
-            self.page.add(g)
-            self.groups.append(g)
-        rg = Adw.PreferencesGroup()
-        reset = Adw.ButtonRow(title="Restore All Defaults")
-        reset.add_css_class("destructive-action")
-        reset.connect("activated", self._confirm_reset_all)
-        rg.add(reset)
-        self.page.add(rg)
-        self.groups.append(rg)
+            self.body.append(box)
+        reset = chip("Restore All Defaults", danger=True, halign=Gtk.Align.START, margin_start=22, margin_top=22)
+        reset.connect("clicked", self._confirm_reset_all)
+        self.body.append(reset)
 
     def _loaded(self, actions):
         if not actions:
@@ -315,7 +314,8 @@ class ButtonsPage:
             act = actions.get(slot)
             if act is None or slot in LOCKED_SLOTS:
                 continue
-            row.set_subtitle(act.describe() + ("" if act.is_default else "  ·  customized"))
+            row.does.set_label(act.describe() + ("" if act.is_default else "  ·  customized"))
+            (row.does.remove_css_class if act.is_default else row.does.add_css_class)("custom")
         self.widget.set_visible_child_name("buttons")
 
     def _apply(self, slot: int, act: Action):
